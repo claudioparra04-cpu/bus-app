@@ -252,16 +252,28 @@
                 setLoading(true);
                 setError(null);
                 
+                // Verificar si geolocalización está disponible
+                if (!navigator.geolocation) {
+                    setError('Tu navegador no soporta geolocalización. Usa Chrome o Safari.');
+                    setLoading(false);
+                    return;
+                }
+                
                 try {
                     const position = await new Promise((resolve, reject) => {
-                        if (!navigator.geolocation) {
-                            reject(new Error('Geolocalización no disponible'));
-                            return;
-                        }
+                        const timeoutId = setTimeout(() => {
+                            reject(new Error('TIMEOUT'));
+                        }, 20000);
                         
                         navigator.geolocation.getCurrentPosition(
-                            resolve,
-                            reject,
+                            (pos) => {
+                                clearTimeout(timeoutId);
+                                resolve(pos);
+                            },
+                            (err) => {
+                                clearTimeout(timeoutId);
+                                reject(err);
+                            },
                             {
                                 enableHighAccuracy: true,
                                 timeout: 15000,
@@ -280,7 +292,22 @@
                     setLoading(false);
                 } catch (err) {
                     console.error('Error obteniendo ubicación:', err);
-                    setError('No se pudo obtener la ubicación. Verifica los permisos en Configuración.');
+                    
+                    let errorMessage = 'No se pudo obtener la ubicación.';
+                    
+                    if (err.message === 'TIMEOUT') {
+                        errorMessage = 'Se agotó el tiempo de espera. Intenta de nuevo.';
+                    } else if (err.code === 1) {
+                        errorMessage = 'Permiso denegado. Ve a Configuración → Privacidad → Ubicación y activa el permiso para este sitio.';
+                    } else if (err.code === 2) {
+                        errorMessage = 'No se puede determinar tu ubicación. Verifica que el GPS esté activado.';
+                    } else if (err.code === 3) {
+                        errorMessage = 'Se agotó el tiempo. Verifica tu conexión e intenta de nuevo.';
+                    } else if (location.protocol !== 'https:' && !location.hostname.includes('localhost')) {
+                        errorMessage = 'La geolocalización requiere una conexión segura (HTTPS).';
+                    }
+                    
+                    setError(errorMessage);
                     setLoading(false);
                 }
             };
@@ -388,6 +415,41 @@
                                             >
                                                 📍 Activar Ubicación
                                             </button>
+                                            
+                                            {error && (
+                                                <div className="mt-4">
+                                                    <button
+                                                        onClick={() => {
+                                                            const info = `
+🔍 Información de Diagnóstico:
+
+* Navegador: ${navigator.userAgent}
+* Geolocalización disponible: ${navigator.geolocation ? 'Sí' : 'No'}
+* HTTPS: ${location.protocol === 'https:' ? 'Sí' : 'No'}
+* URL: ${location.href}
+* Permisos: ${navigator.permissions ? 'API disponible' : 'No disponible'}
+
+📱 Soluciones comunes:
+
+iPhone/Safari:
+1. Ve a Ajustes → Safari → Ubicación
+2. Selecciona "Preguntar" o "Permitir"
+3. Recarga la página
+
+Android/Chrome:
+1. Ve a Configuración del sitio
+2. Busca "Ubicación"
+3. Cambia a "Permitir"
+4. Recarga la página
+                                                            `.trim();
+                                                            alert(info);
+                                                        }}
+                                                        className="text-blue-600 text-sm underline hover:text-blue-700"
+                                                    >
+                                                        🔧 Ver información de diagnóstico
+                                                    </button>
+                                                </div>
+                                            )}
                                         </div>
                                     )}
 
